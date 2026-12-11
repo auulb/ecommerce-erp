@@ -1,11 +1,7 @@
 import dotenv from 'dotenv'
-import path from 'path'
-import { fileURLToPath } from 'url'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-// 优先加载 server/.env，其次项目根目录 .env
-dotenv.config({ path: path.resolve(__dirname, '../../.env') })
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
+// 本地开发时加载 .env（Vercel 上环境变量由平台注入）
+dotenv.config()
 
 export const config = {
   port: Number(process.env.PORT) || 3001,
