@@ -1,0 +1,247 @@
+// 电商ERP系统 - Prisma 数据模型
+// 涵盖：用户权限、商品库存、订单履约、客户会员四大域
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x", "rhel-openssl-1.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ 枚举定义 ============
+
+enum Role {
+  ADMIN     // 超级管理员
+  MANAGER   // 运营经理
+  STAFF     // 普通员工
+}
+
+enum OrderStatus {
+  PENDING     // 待付款
+  PAID        // 已付款/待发货
+  SHIPPED     // 已发货
+  COMPLETED   // 已完成
+  CANCELLED   // 已取消
+  REFUNDING   // 退款中
+  REFUNDED    // 已退款
+}
+
+enum PayMethod {
+  WECHAT    // 微信支付
+  ALIPAY    // 支付宝
+  BANK      // 银行卡
+  CASH      // 货到付款
+}
+
+enum StockType {
+  IN        // 采购入库
+  OUT       // 销售出库
+  RETURN    // 退货入库
+  ADJUST    // 盘点调整
+}
+
+// ============ 用户与权限 ============
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  realName     String
+  role         Role     @default(STAFF)
+  phone        String?
+  email        String?
+  avatar       String?
+  status       Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders       Order[]
+  stockLogs    StockLog[]
+
+  @@map("users")
+}
+
+// ============ 商品与库存 ============
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String    @unique
+  code        String    @unique
+  description String?
+  sortOrder   Int       @default(0)
+  status      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          Int       @id @default(autoincrement())
+  sku         String    @unique          // 商品编码
+  name        String
+  categoryId  Int
+  specification String?                   // 规格型号
+  unit        String    @default("件")
+  price       Decimal   @db.Decimal(10, 2)  // 销售价
+  costPrice   Decimal   @db.Decimal(10, 2)  // 成本价
+  barcode     String?
+  image       String?
+  status      Boolean   @default(true)
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category    Category    @relation(fields: [categoryId], references: [id])
+  inventory   Inventory?
+  orderItems  OrderItem[]
+  stockLogs   StockLog[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@map("products")
+}
+
+model Inventory {
+  id          Int       @id @default(autoincrement())
+  productId   Int       @unique
+  quantity    Int       @default(0)       // 当前库存
+  locked      Int       @default(0)       // 锁定库存（待发货占用）
+  warning     Int       @default(10)      // 库存预警阈值
+  location    String?                      // 库位
+  updatedAt   DateTime  @updatedAt
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("inventories")
+}
+
+model StockLog {
+  id          Int       @id @default(autoincrement())
+  productId   Int
+  type        StockType
+  quantity    Int                          // 变动数量（正数）
+  before      Int                          // 变动前库存
+  after       Int                          // 变动后库存
+  operatorId  Int?
+  relatedNo   String?                      // 关联单号（ORDxxx / INxxx）
+  remark      String?
+  createdAt   DateTime  @default(now())
+
+  product     Product   @relation(fields: [productId], references: [id])
+  operator    User?     @relation(fields: [operatorId], references: [id])
+
+  @@index([productId])
+  @@index([createdAt])
+  @@map("stock_logs")
+}
+
+// ============ 客户与会员 ============
+
+model MemberLevel {
+  id          Int       @id @default(autoincrement())
+  name        String    @unique
+  discount    Decimal   @db.Decimal(4, 3)   // 折扣率，如 0.900 表示9折
+  minPoints   Int       @default(0)         // 升级所需积分
+  color       String?
+  createdAt   DateTime  @default(now())
+
+  customers   Customer[]
+
+  @@map("member_levels")
+}
+
+model Customer {
+  id          Int       @id @default(autoincrement())
+  name        String
+  phone       String    @unique
+  email       String?
+  gender      String?
+  levelId     Int?
+  points      Int       @default(0)
+  totalSpent  Decimal   @default(0) @db.Decimal(12, 2)
+  address     String?
+  status      Boolean   @default(true)
+  remark      String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  level       MemberLevel?  @relation(fields: [levelId], references: [id])
+  orders      Order[]
+  pointLogs   PointLog[]
+
+  @@index([phone])
+  @@index([name])
+  @@map("customers")
+}
+
+model PointLog {
+  id          Int       @id @default(autoincrement())
+  customerId  Int
+  change      Int                          // 变动值，可正可负
+  balance     Int                          // 变动后积分余额
+  reason      String
+  createdAt   DateTime  @default(now())
+
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("point_logs")
+}
+
+// ============ 订单与履约 ============
+
+model Order {
+  id             Int         @id @default(autoincrement())
+  orderNo        String      @unique
+  customerId     Int
+  totalAmount    Decimal     @db.Decimal(12, 2)   // 商品总额
+  discountAmount Decimal     @default(0) @db.Decimal(12, 2)
+  payableAmount  Decimal     @db.Decimal(12, 2)   // 实付金额
+  status         OrderStatus @default(PENDING)
+  payMethod      PayMethod?
+  receiverName   String
+  receiverPhone  String
+  receiverAddress String
+  trackingNo     String?                          // 物流单号
+  logistics      String?                          // 物流公司
+  operatorId     Int?
+  remark         String?
+  paidAt         DateTime?
+  shippedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  customer       Customer    @relation(fields: [customerId], references: [id])
+  operator       User?       @relation(fields: [operatorId], references: [id])
+  items          OrderItem[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          Int       @id @default(autoincrement())
+  orderId     Int
+  productId   Int
+  productName String                       // 下单时快照
+  sku         String                       // 下单时快照
+  quantity    Int
+  price       Decimal   @db.Decimal(10, 2) // 下单时快照价格
+  subtotal    Decimal   @db.Decimal(12, 2)
+
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@map("order_items")
+}

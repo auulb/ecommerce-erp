@@ -1,0 +1,16 @@
+.stat-footer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.alert-card {
+  background: linear-gradient(90deg, #fffbe6, #fff);
+  border: 1px solid #ffe58f;
+}
+
+.top-product-stats {
+  text-align: right;
+  line-height: 1.8;
+  white-space: nowrap;
+}

@@ -1,0 +1,16 @@
+.order-summary {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fafafa;
+  border-radius: 8px;
+  line-height: 2;
+  text-align: right;
+}
+
+.order-create-total {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: #fff7e6;
+  border-radius: 8px;
+  text-align: right;
+}
