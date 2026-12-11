@@ -2,7 +2,8 @@ import app from './app.js'
 import { config } from './config/index.js'
 import { prisma } from './utils/prisma.js'
 
-// 启动服务（本地开发 / 传统服务器部署使用；Vercel 上走 api/index.js）
+// 本地开发 / 传统服务器部署：启动监听端口
+// Vercel Serverless / Services 环境下只导出 app，不监听端口
 async function start() {
   try {
     await prisma.$connect()
@@ -17,4 +18,9 @@ async function start() {
   }
 }
 
-start()
+if (!process.env.VERCEL) {
+  start()
+}
+
+export { app }
+export default app
